@@ -34,9 +34,61 @@ const (
 type DispatchStrategy string
 
 const (
-	StrategyChain  DispatchStrategy = "chain"
-	StrategySingle DispatchStrategy = "single"
+	StrategyChain      DispatchStrategy = "chain"
+	StrategyRace       DispatchStrategy = "race"
+	StrategyRoundRobin DispatchStrategy = "round-robin"
+	StrategySingle     DispatchStrategy = "single"
 )
+
+// StrategySpec describes one authoritative built-in web fetch dispatch algorithm.
+type StrategySpec struct {
+	Strategy    DispatchStrategy `json:"strategy"`
+	Summary     string           `json:"summary"`
+	WhenToUse   string           `json:"whenToUse"`
+	UsesCursors bool             `json:"usesCursors,omitempty"`
+}
+
+var builtinStrategies = []StrategySpec{
+	{
+		Strategy:  StrategyChain,
+		Summary:   "顺序链式容灾：按优先级依次抓取，首家返回可读正文即收工，失败或乱码自动顺延",
+		WhenToUse: "默认推荐：优先消耗主力/低价供应商，同时保障高可用容灾兜底",
+	},
+	{
+		Strategy:  StrategyRace,
+		Summary:   "并发竞速首达：对每个链接同时并发派发前 N 家供应商，首个返回合格正文立即取消其余请求",
+		WhenToUse: "对抓取响应延迟极度敏感的交互式任务或高时效正文拉取",
+	},
+	{
+		Strategy:    StrategyRoundRobin,
+		Summary:     "跨调用轮询均衡：每次调用按持久化游标轮换首位供应商，失败自动链式顺延",
+		WhenToUse:   "希望在多家供应商间均匀分摊额度或避免单家高频限流",
+		UsesCursors: true,
+	},
+	{
+		Strategy:  StrategySingle,
+		Summary:   "单源直出：仅派发首位供应商，成败均不向后续供应商切换",
+		WhenToUse: "精准调试某家供应商质量或严格锁定单源配额消耗",
+	},
+}
+
+// BuiltinStrategies returns all built-in fetch dispatch algorithms in canonical order.
+func BuiltinStrategies() []StrategySpec {
+	out := make([]StrategySpec, len(builtinStrategies))
+	copy(out, builtinStrategies)
+	return out
+}
+
+// IsBuiltinStrategy reports whether raw matches a built-in fetch dispatch algorithm name.
+func IsBuiltinStrategy(raw string) bool {
+	clean := DispatchStrategy(strings.ToLower(strings.TrimSpace(raw)))
+	for _, spec := range builtinStrategies {
+		if spec.Strategy == clean {
+			return true
+		}
+	}
+	return false
+}
 
 // ModeSpec is the single source of truth describing one fetch mode's budgets and semantics.
 type ModeSpec struct {
@@ -190,17 +242,17 @@ func ParseFormat(raw string) (ContentFormat, error) {
 	}
 }
 
-// ParseStrategy parses and validates a provider dispatch strategy.
+// ParseStrategy parses and validates a built-in provider dispatch strategy.
 func ParseStrategy(raw string) (DispatchStrategy, error) {
 	clean := DispatchStrategy(strings.ToLower(strings.TrimSpace(raw)))
 	if clean == "" {
 		return StrategyChain, nil
 	}
 	switch clean {
-	case StrategyChain, StrategySingle:
+	case StrategyChain, StrategyRace, StrategyRoundRobin, StrategySingle:
 		return clean, nil
 	default:
-		return "", fmt.Errorf("不支持的调度策略 %q（可选: chain | single）", raw)
+		return "", fmt.Errorf("不支持的内置调度算法 %q（可选: chain | race | round-robin | single）", raw)
 	}
 }
 

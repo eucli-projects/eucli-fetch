@@ -18,6 +18,7 @@ func printRootHelp(w io.Writer) {
 命令:
   fetch     通过已安装的第三方供应商插件抓取单个或多个网页正文（支持自动降级与原生批量）
   plugin    管理供应商插件（list / catalog / info / help / guide / install / update / import / remove / enable / disable）
+  strategy  管理自定义调度策略、默认策略、模式绑定与轮询游标（list / show / set / remove / default / bind / unbind / cursors）
   config    管理便携配置与供应商凭据（show / set / reset / provider-set / provider-remove / path）
   cooldown  查看或手动清理跨进程供应商冷却记录（list / clear）
   modes     列出权威抓取模式表与当前可服务的已安装供应商
@@ -59,7 +60,7 @@ var subcommandHelp = map[string]string{
   -m, --mode <MODE>            抓取模式：auto(默认) | markdown | text | html | fast | render | stealth | batch
   -f, --format <FMT>           输出格式：markdown(默认) | text | html
   -p, --providers <ID,...>     显式指定供应商插件优先级列表（逗号分隔）
-  --strategy <STRATEGY>        调度策略：chain(默认降级链) | single(仅调用首位)
+  --strategy <NAME>            内置算法（chain | race | round-robin | single）或自定义策略预设名
   --urls-file <PATH|->         从文件或 stdin(-) 按行读取目标 URL 列表
   --objective <TEXT>           目标导向提取说明（供 Parallel 等支持的插件精准摘录）
   --selector <CSS>             CSS 目标区域选择器（供 Jina 等支持的插件局部提取）
@@ -85,6 +86,21 @@ var subcommandHelp = map[string]string{
   remove <id>                卸载已安装插件
   enable <id>                启用插件
   disable <id>               停用插件`,
+	"strategy": `用法: efetch strategy <子命令> [参数...]
+
+子命令:
+  list                       展示内置算法、全局默认、模式绑定与全部自定义策略
+  show <NAME>                查看策略详情与当前本机已启用插件的实效顺位预览
+  set <NAME> --algorithm <chain|race|round-robin|single>
+             [--providers <ID1,ID2,...>] [--strict[=true|false]] [--sources <N>]
+             [--desc <TEXT>] [--expected-version <N>] [--dry-run]
+  remove <NAME> [--force] [--expected-version <N>] [--dry-run]
+  default [<NAME> | --clear] [--expected-version <N>] [--dry-run]
+  bind <MODE> <NAME> [--expected-version <N>] [--dry-run]
+  unbind <MODE> [--expected-version <N>] [--dry-run]
+  cursors [--reset [<NAME>]] 查看或重置 O(1) 持久化轮询游标
+
+完整教程与配置范例请运行: efetch guide dispatch`,
 	"config": `用法: efetch config <子命令> [选项]
 
 子命令:
@@ -95,7 +111,7 @@ var subcommandHelp = map[string]string{
     --registry-source <SRC>  自定义插件商店索引地址
     --default-mode <MODE>    默认抓取模式
     --default-format <FMT>   默认输出格式
-    --default-strategy <S>   默认调度策略（chain | single）
+    --default-strategy <S>   默认调度策略（chain | race | round-robin | single 或自定义策略名）
     --default-max-chars <N>  默认单文档最大字符数
     --default-concurrency N  默认并发数
     --note <TEXT>            备注文本（也可用 --note-file <PATH|->）

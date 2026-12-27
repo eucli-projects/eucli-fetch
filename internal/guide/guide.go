@@ -33,6 +33,13 @@ var topics = []Topic{
 		path:    "docs/usage.md",
 	},
 	{
+		Name:    "dispatch",
+		Title:   "调度策略体系与自定义编排指南",
+		Summary: "四种内置派单算法、命名策略预设、供应商顺位/白名单、模式绑定与 O(1) 轮询游标",
+		When:    "想自定义默认供应商顺位、按场景编排省钱/竞速/轮询策略时",
+		path:    "docs/dispatch.md",
+	},
+	{
 		Name:    "protocol",
 		Title:   "双模网页抓取供应商插件协议（v1）",
 		Summary: "声明式 spec.json、可执行插件 stdio NDJSON 协议与静态商店安全安装契约",
