@@ -1,0 +1,21 @@
+{
+  "id": "eucli-fetch",
+  "name": "eucli-fetch",
+  "description": "Plugin-extensible multi-provider AI web fetch CLI with mode routing, chain failover, native batching, key rotation, cooldowns, and portable configuration (efetch)",
+  "versionSource": "version.json",
+  "package": {
+    "windowsExecutable": "efetch.exe",
+    "linuxExecutable": "efetch",
+    "include": [
+      "README.md",
+      "docs/README.md",
+      "docs/overview.md",
+      "docs/usage.md",
+      "docs/plugin-protocol.md",
+      "docs/development.md"
+    ]
+  },
+  "verify": {
+    "versionArgs": ["--version"]
+  }
+}
