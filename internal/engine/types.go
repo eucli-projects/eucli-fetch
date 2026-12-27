@@ -27,29 +27,35 @@ type Provider interface {
 
 // RunRequest carries all normalized inputs for a single or multi-URL fetch run.
 type RunRequest struct {
-	URLs            []string
-	Mode            registry.Mode
-	Format          registry.ContentFormat
-	Strategy        registry.DispatchStrategy
-	PinnedProviders []string
-	Objective       string
-	Selector        string
-	MaxChars        int
-	Concurrency     int
-	AttemptLimit    time.Duration
-	Deadline        time.Duration
-	AllowPrivate    bool
-	Options         map[string]any
+	URLs               []string
+	Mode               registry.Mode
+	Format             registry.ContentFormat
+	Strategy           registry.DispatchStrategy
+	StrategyPreset     string
+	PinnedProviders    []string
+	PreferredProviders []string
+	StrictProviders    bool
+	Sources            int
+	Objective          string
+	Selector           string
+	MaxChars           int
+	Concurrency        int
+	AttemptLimit       time.Duration
+	Deadline           time.Duration
+	AllowPrivate       bool
+	Options            map[string]any
 }
 
 // RoutingInfo captures deterministic mode routing metadata.
 type RoutingInfo struct {
-	RequestedMode   registry.Mode             `json:"requestedMode"`
-	ResolvedMode    registry.Mode             `json:"resolvedMode"`
-	Reason          string                    `json:"reason"`
-	Format          registry.ContentFormat    `json:"format"`
-	Strategy        registry.DispatchStrategy `json:"strategy"`
-	PinnedProviders []string                  `json:"pinnedProviders,omitempty"`
+	RequestedMode     registry.Mode             `json:"requestedMode"`
+	ResolvedMode      registry.Mode             `json:"resolvedMode"`
+	Reason            string                    `json:"reason"`
+	Format            registry.ContentFormat    `json:"format"`
+	Strategy          registry.DispatchStrategy `json:"strategy"`
+	StrategyPreset    string                    `json:"strategyPreset,omitempty"`
+	PinnedProviders   []string                  `json:"pinnedProviders,omitempty"`
+	ResolvedProviders []string                  `json:"resolvedProviders,omitempty"`
 }
 
 // AttemptRecord records one transparent provider attempt (secrets strictly redacted).

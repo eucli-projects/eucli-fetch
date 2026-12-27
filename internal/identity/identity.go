@@ -9,6 +9,7 @@ const (
 	LockFileName          = ".efetch.lock"
 	ConfigFileName        = "config.json"
 	CooldownsFileName     = "cooldowns.json"
+	DispatchStateFileName = "dispatch-state.json"
 	PluginsDirName        = "plugins"
 	PluginDataDirName     = "plugin-data"
 	DefaultRegistrySource = "https://raw.githubusercontent.com/eucli-projects/eucli-fetch-plugins/main/registry/index.json"

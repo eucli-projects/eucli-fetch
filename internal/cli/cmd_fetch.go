@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"eucli-fetch/internal/archive"
+	"eucli-fetch/internal/dispatch"
 	"eucli-fetch/internal/engine"
 	"eucli-fetch/internal/exitcode"
 	"eucli-fetch/internal/ioinput"
@@ -78,7 +79,7 @@ func (a *appContext) cmdFetch(args []string) error {
 		}
 	}
 
-	st, mgr, cd, _, err := a.openRuntime()
+	st, mgr, cd, resolved, err := a.openRuntime()
 	if err != nil {
 		return err
 	}
@@ -100,7 +101,8 @@ func (a *appContext) cmdFetch(args []string) error {
 	}
 
 	redactor := redact.New(cfg.AllSecretValues(manifests)...)
-	runner := engine.NewRunner(providers, cd, redactor)
+	cursors := dispatch.NewCursorStore(resolved)
+	runner := engine.NewRunnerWithCursors(providers, cd, cursors, redactor)
 	resp := runner.Run(context.Background(), runReq)
 
 	if strings.TrimSpace(flags.saveDir) != "" && len(resp.Documents) > 0 {
@@ -296,11 +298,14 @@ func buildFetchRunRequest(cfg store.Config, flags fetchFlags, urls []string) (en
 	if err != nil {
 		return engine.RunRequest{}, exitcode.InvalidArg(err.Error())
 	}
-	strategyRaw := flags.strategy
-	if strategyRaw == "" {
-		strategyRaw = cfg.DefaultStrategy
-	}
-	dispatchStrategy, err := registry.ParseStrategy(strategyRaw)
+	decision := registry.Route(mode, urls, format)
+	plan, err := dispatch.ResolvePlan(dispatch.ResolveInput{
+		RequestedStrategy: flags.strategy,
+		ResolvedMode:      decision.ResolvedMode,
+		DefaultStrategy:   cfg.DefaultStrategy,
+		ModeStrategies:    cfg.ModeStrategies,
+		Profiles:          cfg.Strategies,
+	})
 	if err != nil {
 		return engine.RunRequest{}, exitcode.InvalidArg(err.Error())
 	}
@@ -312,12 +317,14 @@ func buildFetchRunRequest(cfg store.Config, flags fetchFlags, urls []string) (en
 	if flags.concSet {
 		concurrency = flags.concurrency
 	}
-	return engine.RunRequest{
+	req := engine.RunRequest{
 		URLs:            urls,
 		Mode:            mode,
 		Format:          format,
-		Strategy:        dispatchStrategy,
+		Strategy:        plan.Algorithm,
+		StrategyPreset:  plan.PresetName,
 		PinnedProviders: flags.providers,
+		Sources:         plan.Sources,
 		Objective:       flags.objective,
 		Selector:        flags.selector,
 		MaxChars:        maxChars,
@@ -326,7 +333,12 @@ func buildFetchRunRequest(cfg store.Config, flags fetchFlags, urls []string) (en
 		Deadline:        time.Duration(flags.deadlineMs) * time.Millisecond,
 		AllowPrivate:    flags.allowPrivate,
 		Options:         flags.options,
-	}, nil
+	}
+	if len(flags.providers) == 0 {
+		req.PreferredProviders = plan.PreferredProviders
+		req.StrictProviders = plan.Strict
+	}
+	return req, nil
 }
 
 func loadEnabledProviders(mgr *pluginmgr.Manager, cfg store.Config) ([]engine.Provider, []protocol.Manifest, error) {

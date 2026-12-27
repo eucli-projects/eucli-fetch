@@ -11,7 +11,7 @@ var embeddedVersionJSON []byte
 
 // EmbeddedDocs bundles core documentation so `efetch guide` works completely offline.
 //
-//go:embed docs/overview.md docs/usage.md docs/plugin-protocol.md docs/development.md
+//go:embed docs/overview.md docs/usage.md docs/dispatch.md docs/plugin-protocol.md docs/development.md
 var EmbeddedDocs embed.FS
 
 type versionManifest struct {

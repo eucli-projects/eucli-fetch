@@ -32,3 +32,15 @@ efetch fetch --save-dir ./saved-articles https://example.com
 ```
 
 所有写配置命令均支持 `--expected-version <N>` 乐观锁与 `--dry-run` 预演；单次命令内最多只能有一项 `--*-file -` 消费标准输入。
+
+## 4. 自定义调度策略与默认供应商顺位
+
+```bash
+efetch strategy list
+efetch strategy set cost-first --algorithm chain --providers deepseek,anysearch --desc "省钱首选"
+efetch strategy default cost-first
+efetch strategy bind render tavily-only
+efetch fetch --strategy cost-first https://example.com
+```
+
+完整算法对比、配置文件范例、四层优先级与 O(1) 轮询游标机制请运行 `efetch guide dispatch`（或翻阅 [调度策略体系与自定义编排指南](dispatch.md)）。

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"eucli-fetch/internal/cooldown"
+	"eucli-fetch/internal/dispatch"
 	"eucli-fetch/internal/pluginexec"
 	"eucli-fetch/internal/protocol"
 	"eucli-fetch/internal/quality"
@@ -15,21 +16,28 @@ import (
 	"eucli-fetch/internal/registry"
 )
 
-// Runner orchestrates multi-provider web fetching with native batching, failover, key rotation, and cooldowns.
+// Runner orchestrates multi-provider web fetching with native batching, race, round-robin, failover, key rotation, and cooldowns.
 type Runner struct {
 	providers []Provider
 	cooldowns *cooldown.Store
+	cursors   *dispatch.CursorStore
 	redactor  *redact.Redactor
 }
 
-// NewRunner constructs a fetch Runner.
+// NewRunner constructs a fetch Runner without persistent round-robin cursors.
 func NewRunner(providers []Provider, cd *cooldown.Store, redactor *redact.Redactor) *Runner {
+	return NewRunnerWithCursors(providers, cd, nil, redactor)
+}
+
+// NewRunnerWithCursors constructs a fetch Runner with an optional persistent round-robin cursor store.
+func NewRunnerWithCursors(providers []Provider, cd *cooldown.Store, cursors *dispatch.CursorStore, redactor *redact.Redactor) *Runner {
 	if redactor == nil {
 		redactor = redact.New()
 	}
 	return &Runner{
 		providers: providers,
 		cooldowns: cd,
+		cursors:   cursors,
 		redactor:  redactor,
 	}
 }
@@ -58,6 +66,7 @@ func (r *Runner) Run(ctx context.Context, req RunRequest) RunResponse {
 			Reason:          decision.Reason,
 			Format:          format,
 			Strategy:        strategy,
+			StrategyPreset:  req.StrategyPreset,
 			PinnedProviders: req.PinnedProviders,
 		},
 		Documents: []protocol.FetchDocument{},
@@ -78,7 +87,7 @@ func (r *Runner) Run(ctx context.Context, req RunRequest) RunResponse {
 	triedBatchByURL := make(map[string]map[string]bool, len(req.URLs))
 	pending := append([]string(nil), req.URLs...)
 
-	if len(pending) > 1 {
+	if len(pending) > 1 && strategy != registry.StrategyRace {
 		pending = r.runNativeBatchStage(runCtx, req, decision, spec, strategy, pending, succeededByURL, lastErrByURL, triedBatchByURL, &resp)
 	}
 	if len(pending) > 0 {
@@ -103,12 +112,28 @@ func (r *Runner) runNativeBatchStage(
 ) []string {
 	batchProviders, warnings := r.selectEligible(protocol.CapBatch, decision.ResolvedMode, req.PinnedProviders, false)
 	resp.Warnings = append(resp.Warnings, warnings...)
-	if strategy == registry.StrategySingle && len(batchProviders) > 1 {
-		batchProviders = batchProviders[:1]
+	if len(req.PinnedProviders) == 0 && len(req.PreferredProviders) > 0 {
+		var orderWarn []string
+		batchProviders, orderWarn = orderEligibleProviders(batchProviders, req.PreferredProviders, req.StrictProviders)
+		resp.Warnings = append(resp.Warnings, orderWarn...)
+	}
+	if strategy == registry.StrategyRoundRobin {
+		batchProviders = r.rotateRoundRobin(batchProviders, req.StrategyPreset, decision.ResolvedMode, resp)
+	}
+	if strategy == registry.StrategySingle {
+		if len(req.PinnedProviders) == 0 && len(req.PreferredProviders) > 0 && len(batchProviders) > 0 {
+			if batchProviders[0].Manifest().ID != strings.ToLower(strings.TrimSpace(req.PreferredProviders[0])) {
+				return pending
+			}
+		}
+		if len(batchProviders) > 1 {
+			batchProviders = batchProviders[:1]
+		}
 	}
 	if len(batchProviders) == 0 {
 		return pending
 	}
+	resp.Routing.ResolvedProviders = providerIDs(batchProviders)
 
 	remaining := append([]string(nil), pending...)
 	for _, prov := range batchProviders {
@@ -221,12 +246,20 @@ func (r *Runner) runSingleFallbackStage(
 	}
 	fetchProviders, warnings := r.selectEligible(protocol.CapFetch, fallbackMode, req.PinnedProviders, true)
 	resp.Warnings = append(resp.Warnings, warnings...)
+	if len(req.PinnedProviders) == 0 && len(req.PreferredProviders) > 0 {
+		var orderWarn []string
+		fetchProviders, orderWarn = orderEligibleProviders(fetchProviders, req.PreferredProviders, req.StrictProviders)
+		resp.Warnings = append(resp.Warnings, orderWarn...)
+	}
+	if strategy == registry.StrategyRoundRobin {
+		fetchProviders = r.rotateRoundRobin(fetchProviders, req.StrategyPreset, fallbackMode, resp)
+	}
 	if strategy == registry.StrategySingle && len(fetchProviders) > 1 {
 		fetchProviders = fetchProviders[:1]
 	}
 	if len(fetchProviders) == 0 {
 		if len(succeeded) == 0 {
-			resp.Warnings = append(resp.Warnings, fmt.Sprintf("当前没有可用于模式 %q 的已安装供应商插件（请先运行 efetch plugin install 或检查密钥与冷却状态）", decision.ResolvedMode))
+			resp.Warnings = append(resp.Warnings, fmt.Sprintf("当前没有可用于模式 %q 的已安装供应商插件（请先运行 efetch plugin install 或检查密钥、冷却与策略白名单）", decision.ResolvedMode))
 		}
 		for _, u := range pending {
 			if _, exists := failed[u]; !exists {
@@ -235,7 +268,10 @@ func (r *Runner) runSingleFallbackStage(
 		}
 		return
 	}
-	r.runSingleURLs(ctx, req, decision, spec, fetchProviders, pending, succeeded, failed, triedBatch, resp)
+	if len(resp.Routing.ResolvedProviders) == 0 {
+		resp.Routing.ResolvedProviders = providerIDs(fetchProviders)
+	}
+	r.runSingleURLs(ctx, req, decision, spec, strategy, fetchProviders, pending, succeeded, failed, triedBatch, resp)
 }
 
 type singleOutcome struct {
@@ -250,6 +286,7 @@ func (r *Runner) runSingleURLs(
 	req RunRequest,
 	decision registry.AutoDecision,
 	spec registry.ModeSpec,
+	strategy registry.DispatchStrategy,
 	providers []Provider,
 	urls []string,
 	succeeded map[string]protocol.FetchDocument,
@@ -275,7 +312,15 @@ func (r *Runner) runSingleURLs(
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			outcomes[idx] = r.fetchOneWithFailover(ctx, req, decision, spec, providers, u, triedBatch[u])
+			urlProviders := providers
+			if strategy == registry.StrategyRoundRobin && len(providers) > 1 && idx > 0 {
+				urlProviders = dispatch.RotateSlice(providers, idx)
+			}
+			if strategy == registry.StrategyRace {
+				outcomes[idx] = r.fetchOneWithRace(ctx, req, decision, spec, urlProviders, u, triedBatch[u])
+			} else {
+				outcomes[idx] = r.fetchOneWithFailover(ctx, req, decision, spec, urlProviders, u, triedBatch[u])
+			}
 		}(i, targetURL)
 	}
 	wg.Wait()

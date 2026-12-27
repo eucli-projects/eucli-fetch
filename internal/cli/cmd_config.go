@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"eucli-fetch/internal/dispatch"
 	"eucli-fetch/internal/exitcode"
 	"eucli-fetch/internal/ioinput"
 	"eucli-fetch/internal/protocol"
@@ -65,6 +66,17 @@ func (a *appContext) cmdConfigShow(rest []string) error {
 	_, _ = fmt.Fprintf(a.stdout, "数据目录: %s (%s)\n配置版本: %d\n日志级别: %s\n插件商店源: %s\n默认模式/格式/策略: %s / %s / %s\n默认上限: maxChars=%d concurrency=%d\n",
 		resolved.Path, resolved.Source, masked.Version, masked.LogLevel, masked.EffectiveRegistrySource(),
 		masked.DefaultMode, masked.DefaultFormat, masked.DefaultStrategy, masked.DefaultMaxChars, masked.DefaultConcurrency)
+	if len(masked.Strategies) > 0 {
+		_, _ = fmt.Fprintf(a.stdout, "自定义策略: %d 套（运行 efetch strategy list 查看明细）\n", len(masked.Strategies))
+	}
+	if len(masked.ModeStrategies) > 0 {
+		modes := sortedKeys(masked.ModeStrategies)
+		pairs := make([]string, 0, len(modes))
+		for _, m := range modes {
+			pairs = append(pairs, m+"->"+masked.ModeStrategies[m])
+		}
+		_, _ = fmt.Fprintf(a.stdout, "模式策略绑定: %s\n", strings.Join(pairs, ", "))
+	}
 	if len(masked.Providers) > 0 {
 		ids := make([]string, 0, len(masked.Providers))
 		for id := range masked.Providers {
@@ -276,13 +288,16 @@ func (a *appContext) cmdConfigReset(rest []string) error {
 			}
 		}
 	}
-	st, _, err := a.openStore()
+	st, resolved, err := a.openStore()
 	if err != nil {
 		return err
 	}
 	saved, err := st.Reset(expected, dryRun)
 	if err != nil {
 		return err
+	}
+	if !dryRun {
+		_, _ = dispatch.NewCursorStore(resolved).Clear("")
 	}
 	if a.jsonMode {
 		return a.writeJSON(map[string]any{"dryRun": dryRun, "config": redactConfig(saved)})
