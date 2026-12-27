@@ -41,21 +41,11 @@ func TestE2E_FullInstallConfigFetchArchiveAndDoctorFlow(t *testing.T) {
 	})
 
 	// Serve static plugin catalog & zip artifact over HTTP to exercise the full remote install pipeline.
-	var zipBytes []byte
-	var indexBytes []byte
-	mux.HandleFunc("/registry/index.json", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(indexBytes)
-	})
-	mux.HandleFunc("/releases/demo-1.0.0-any.zip", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/zip")
-		_, _ = w.Write(zipBytes)
-	})
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-	srvURL = srv.URL
+	// Use NewUnstartedServer so immutable payloads are constructed strictly before handler goroutines start.
+	srv := httptest.NewUnstartedServer(mux)
+	srvURL = "http://" + srv.Listener.Addr().String()
 
-	zipBytes = buildInMemoryPluginZip(t, srvURL)
+	zipBytes := buildInMemoryPluginZip(t, srvURL)
 	sum := sha256.Sum256(zipBytes)
 	indexDoc := map[string]any{
 		"schemaVersion": 1,
@@ -89,7 +79,17 @@ func TestE2E_FullInstallConfigFetchArchiveAndDoctorFlow(t *testing.T) {
 			},
 		},
 	}
-	indexBytes, _ = json.Marshal(indexDoc)
+	indexBytes, _ := json.Marshal(indexDoc)
+	mux.HandleFunc("/registry/index.json", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(indexBytes)
+	})
+	mux.HandleFunc("/releases/demo-1.0.0-any.zip", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/zip")
+		_, _ = w.Write(zipBytes)
+	})
+	srv.Start()
+	defer srv.Close()
 
 	dataDir := filepath.Join(t.TempDir(), "efetch-data")
 	saveDir := filepath.Join(t.TempDir(), "saved-md")
