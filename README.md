@@ -10,7 +10,7 @@
 
 - **查看帮助与离线指南**：运行 `go run ./cmd/efetch --help` 看命令手册，`go run ./cmd/efetch guide` 浏览内嵌体系文档与已安装插件指南。
 - **浏览与安装插件**：运行 `efetch plugin catalog` 查看内置源清单，`efetch plugin install <id>` 安全下载校验并激活插件。
-- **改动验收**：快速本地门禁运行 `go -C .dev-tools run ./cmd/run-actions --root .. verify-fast`，全量离线验收运行 `verify-all-local`。
+- **改动验收**：快速本地门禁运行 `go -C .dev-tools run ./cmd/run-actions --root .. verify-fast`，全量离线验收运行 `verify-all-local`（云端日志同步运行 `ci-logs-sync`）。
 
 ## 完整总目录
 
@@ -28,10 +28,11 @@
 
 | 模块 / 工具 | 干嘛的 | 什么时候翻阅 |
 | --- | --- | --- |
-| [共享支撑底座 (`common/`)](.dev-tools/common/README.md) | 零依赖公共支撑：自隔离会话、进程树回收、哨兵目录、零污染守卫、造数引擎与 CI 路由 | 维护或扩展仓库级验证原子时 |
-| [跨平台动作执行器 (`run-actions`)](.dev-tools/cmd/run-actions/README.md) | 按 `eucli-run.json` 顺序编排薄封装动作并带循环调用栈保护 | 维护分层验证入口时 |
-| [云端 CI 路由器 (`ci-route`)](.dev-tools/cmd/ci-route/README.md) | 将 `verify-all` / `verify-instances` 默认路由云端 CI 并保留 `*-local` 兜底 | 排查云端验证路由或离线兜底时 |
-| [测试数据生成器 (`eucli-testdata`)](.dev-tools/cmd/eucli-testdata/README.md) | 确定性外部目录测试数据生成器（`list` / `generate` / `clean`） | 准备隔离测试数据时 |
+| [共享支撑底座 (`common/`)](.dev-tools/common/README.md) | 零依赖公共支撑：自隔离会话、进程树回收、哨兵目录、零污染守卫、造数引擎、CI 路由与日志滚动档案 | 维护或扩展仓库级验证原子时 |
+| [跨平台动作执行器 (`run-actions`)](.dev-tools/cmd/run-actions/README.md) | 按 `eucli-run.json` 顺序或有界并行编排薄封装动作并带循环调用栈保护 | 维护分层验证入口时 |
+| [云端 CI 路由器 (`ci-route`)](.dev-tools/cmd/ci-route/README.md) | 将 `verify-all` / `verify-instances` 默认路由云端 CI（跑完自动归档日志）并保留 `*-local` 兜底 | 排查云端验证路由或离线兜底时 |
+| [云端日志滚动档案 (`ci-logs`)](.dev-tools/cmd/ci-logs/README.md) | 增量拉取最近 100 次云端测试与发版完整日志、作业耗时与汇总索引，自适应单仓/多分支空间落点 | 定期复盘云端耗时瓶颈、偶发抖动与历史失败根因时 |
+| [测试数据生成器 (`eucli-testdata`)](.dev-tools/cmd/eucli-testdata/README.md) | **推荐日常开发与排障首选**：确定性外部目录测试数据生成器（`list` / `generate` / `clean`） | 日常开发、联调、压测、复现缺陷生成隔离测试数据时 |
 
 ### 三、独立验证原子（均可独立直调且自带负向反证）
 
@@ -47,7 +48,7 @@
 | [安全策略双面判定 (`verify-security-policy`)](.dev-tools/cmd/verify-security-policy/README.md) | 高危必拦与正常样本防误杀双面安全策略门禁 | URL 凭据与 SSRF（含 TUN Fake-IP 防误杀）、ZipSlip 拦截与全量密钥脱敏 |
 | [测试体系元自检 (`verify-test-system`)](.dev-tools/cmd/verify-test-system/README.md) | 校验测试治理体系自身全部技术栈无关硬规范 | 隔离、原子、Lint/密钥/Git/CI、单文件行数红线与一跳文档 |
 | [隔离与进程树自检 (`verify-isolation`)](.dev-tools/cmd/verify-isolation/README.md) | 真实探针黑盒验证五项隔离与进程树不变量 | 并发、锁/端口冲突、优先级、孙进程清零与零污染 |
-| [测试数据端到端验收 (`verify-testdata`)](.dev-tools/cmd/verify-testdata/README.md) | 校验造数确定性指纹、追加保旧与路径守卫 | 全生命周期与源码树零污染 |
+| [测试数据基线与端到端验收 (`verify-testdata`)](.dev-tools/cmd/verify-testdata/README.md) | 通用基线 + 模板提示：校验造数目录与全生命周期确定性契约，并提醒日常推荐用法及按仓接入业务主题 | `--static` 快速目录核验接入 `verify-static`，完整黑盒确定性/追加保旧/路径守卫与零污染验收接入 `verify-instances-local` |
 | [可复现构建验收 (`verify-repro-build`)](.dev-tools/cmd/verify-repro-build/README.md) | 双目录独立缓存验证正式 CLI 二进制 SHA-256 逐字节一致 | 校验 `./cmd/efetch` 可复现构建与 `--version` 探针 |
 | [性能基准验收 (`verify-benchmark`)](.dev-tools/cmd/verify-benchmark/README.md) | 预热加多轮采样的中位数/P95 性能门禁原子 | 绝对阈值与基线回归门禁 |
 
