@@ -13,6 +13,7 @@ go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o dist/efetch.exe
 - 快速本地门禁：`go -C .dev-tools run ./cmd/run-actions --root .. verify-fast`
 - 全量离线验收：`go -C .dev-tools run ./cmd/run-actions --root .. verify-all-local`
 - 可复现构建校验：`go -C .dev-tools run ./cmd/run-actions --root .. atom-verify-repro-build`
+- 同步云端日志档案：`go -C .dev-tools run ./cmd/run-actions --root .. ci-logs-sync`（`ci-route` 跑完亦会自动归档；单仓落 `.ci-logs/`，多分支开发空间落外层 `runtime/ci-logs/`）
 
 ## 3. 云端发布
 
